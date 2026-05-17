@@ -41,3 +41,7 @@ Thumbs.db
 
 # Claude
 .claude/
+
+# Autoresearch experiment artifacts
+autoresearch/results.tsv
+autoresearch/run.log
