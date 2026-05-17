@@ -9,6 +9,18 @@ data:
   # sqlite 或 postgresql
   database_url: "sqlite:///data/stock.db"
 
+# 因子存储
+factor:
+  output_dir: "data/factor"
+
+# 模型存储
+model:
+  output_dir: "data/model"
+
+# 策略存储
+strategy:
+  output_dir: "data/strategy"
+
 # 回测配置
 backtest:
   initial_cash: 1000000

@@ -1,7 +1,31 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from pandas import DataFrame
+
+
+@dataclass
+class StrategyEntry:
+    """策略注册表条目。"""
+
+    name: str  # 策略标识
+    description: str  # 中文描述
+    storage_subdir: str = ""  # 存储子目录，留空则用 name
+    backtest_report_path: str = ""  # 回测报告路径
+
+    def get_storage_path(self, base_dir: Path) -> Path:
+        subdir = self.storage_subdir or self.name
+        path = base_dir / "strategy" / subdir
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def get_backtest_report_path(self, base_dir: Path) -> Path:
+        if self.backtest_report_path:
+            return Path(self.backtest_report_path)
+        return self.get_storage_path(base_dir) / "backtest_report.json"
 
 
 @dataclass
