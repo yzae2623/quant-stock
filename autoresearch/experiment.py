@@ -155,6 +155,31 @@ class ExpSkewness60dFactor(BaseFactor):
 
 FACTOR_IMPLEMENTATIONS["exp_skewness_60d"] = ExpSkewness60dFactor
 
+# --- Exp #20: 40日收益偏度因子 ---
+register_factor(
+    FactorEntry(
+        name="exp_skewness_40d",
+        description="40日收益偏度因子：20日和60日之间的窗口优化",
+        category="experimental",
+        formula="-skew(daily_return, 40)",
+        data_dependencies=["daily"],
+    )
+)
+
+
+class ExpSkewness40dFactor(BaseFactor):
+    def calculate(self, data: dict[str, DataFrame]) -> DataFrame:
+        df = data["daily"][["ts_code", "trade_date", "close"]].copy()
+        df = df.sort_values(["ts_code", "trade_date"])
+        df["ret"] = df.groupby("ts_code")["close"].pct_change()
+        df["factor_value"] = -df.groupby("ts_code")["ret"].transform(
+            lambda x: x.rolling(40, min_periods=25).skew()
+        )
+        return df[["ts_code", "trade_date", "factor_value"]].dropna(subset=["factor_value"])
+
+
+FACTOR_IMPLEMENTATIONS["exp_skewness_40d"] = ExpSkewness40dFactor
+
 # --- Agent: 在上方添加新因子 ---
 
 
@@ -163,7 +188,7 @@ FACTOR_IMPLEMENTATIONS["exp_skewness_60d"] = ExpSkewness60dFactor
 # ═══════════════════════════════════════════════════════════════
 
 EXPERIMENT_MODE = "factor"  # "factor" 或 "strategy"
-FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge", "exp_skewness_60d"]
+FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge", "exp_skewness_60d", "exp_skewness_40d"]
 STRATEGY_EXPERIMENTS: list[str] = []
 
 
