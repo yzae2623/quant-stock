@@ -306,6 +306,55 @@ class ExpTripleComboFactor(BaseFactor):
 
 FACTOR_IMPLEMENTATIONS["exp_triple_combo"] = ExpTripleComboFactor
 
+# --- Exp #26: 四因子排名组合 ---
+register_factor(
+    FactorEntry(
+        name="exp_quad_combo",
+        description="四因子组合：rank(偏度) + rank(量价背离) + rank(EMA偏离) + rank(加权偏度)",
+        category="experimental",
+        formula="rank(-skew) + rank(-corr) + rank(-EMA偏离) + rank(-wskew)",
+        data_dependencies=["daily"],
+    )
+)
+
+
+class ExpQuadComboFactor(BaseFactor):
+    def calculate(self, data: dict[str, DataFrame]) -> DataFrame:
+        df = data["daily"][["ts_code", "trade_date", "close", "amount"]].copy()
+        df = df.sort_values(["ts_code", "trade_date"])
+        df["ret"] = df.groupby("ts_code")["close"].pct_change()
+        # skewness
+        df["skew"] = -df.groupby("ts_code")["ret"].transform(
+            lambda x: x.rolling(30, min_periods=20).skew()
+        )
+        # weighted skewness
+        df["w_ret"] = df["ret"] * df["amount"]
+        df["wskew"] = -df.groupby("ts_code")["w_ret"].transform(
+            lambda x: x.rolling(30, min_periods=20).skew()
+        )
+        # divergence
+        df["ret_10"] = df.groupby("ts_code")["close"].pct_change(10)
+        df["amt_chg"] = df.groupby("ts_code")["amount"].pct_change(10)
+        df["diverge"] = -df.groupby("ts_code").apply(
+            lambda g: g["ret_10"].rolling(20, min_periods=15).corr(g["amt_chg"])
+        ).reset_index(level=0, drop=True)
+        # EMA deviation
+        ema20 = df.groupby("ts_code")["close"].transform(
+            lambda x: x.ewm(span=20, adjust=False).mean()
+        )
+        df["ema_dev"] = -(df["close"] - ema20) / ema20.replace(0, np.nan)
+        # rank combo
+        df["factor_value"] = (
+            df.groupby("trade_date")["skew"].rank(pct=True)
+            + df.groupby("trade_date")["wskew"].rank(pct=True)
+            + df.groupby("trade_date")["diverge"].rank(pct=True)
+            + df.groupby("trade_date")["ema_dev"].rank(pct=True)
+        )
+        return df[["ts_code", "trade_date", "factor_value"]].dropna(subset=["factor_value"])
+
+
+FACTOR_IMPLEMENTATIONS["exp_quad_combo"] = ExpQuadComboFactor
+
 # --- Agent: 在上方添加新因子 ---
 
 
@@ -314,7 +363,7 @@ FACTOR_IMPLEMENTATIONS["exp_triple_combo"] = ExpTripleComboFactor
 # ═══════════════════════════════════════════════════════════════
 
 EXPERIMENT_MODE = "factor"  # "factor" 或 "strategy"
-FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge", "exp_skewness_60d", "exp_skewness_40d", "exp_skewness_30d", "exp_weighted_skewness", "exp_skew_diverge_combo", "exp_triple_combo"]
+FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge", "exp_skewness_60d", "exp_skewness_40d", "exp_skewness_30d", "exp_weighted_skewness", "exp_skew_diverge_combo", "exp_triple_combo", "exp_quad_combo"]
 STRATEGY_EXPERIMENTS: list[str] = []
 
 
