@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Data files (keep structure, ignore content)
+data/raw/*.csv
+data/raw/*.parquet
+data/raw/*.h5
+data/processed/*.csv
+data/processed/*.parquet
+data/processed/*.h5
+
+# Config with secrets
+config/config.yaml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Tushare token
+.env
+
+# Claude
+.claude/
