@@ -409,6 +409,63 @@ class ExpPentaComboFactor(BaseFactor):
 
 FACTOR_IMPLEMENTATIONS["exp_penta_combo"] = ExpPentaComboFactor
 
+# --- Exp #31: 五因子+波动率背离组合 ---
+register_factor(
+    FactorEntry(
+        name="exp_penta_voldiv_combo",
+        description="六因子组合：五因子+波动率-成交额背离排名",
+        category="experimental",
+        formula="五因子 + rank(-corr(vol_chg, amt_chg))",
+        data_dependencies=["daily"],
+    )
+)
+
+
+class ExpPentaVoldivComboFactor(BaseFactor):
+    def calculate(self, data: dict[str, DataFrame]) -> DataFrame:
+        df = data["daily"][["ts_code", "trade_date", "close", "amount"]].copy()
+        df = df.sort_values(["ts_code", "trade_date"])
+        df["ret"] = df.groupby("ts_code")["close"].pct_change()
+        df["skew30"] = -df.groupby("ts_code")["ret"].transform(
+            lambda x: x.rolling(30, min_periods=20).skew()
+        )
+        df["skew60"] = -df.groupby("ts_code")["ret"].transform(
+            lambda x: x.rolling(60, min_periods=40).skew()
+        )
+        df["w_ret"] = df["ret"] * df["amount"]
+        df["wskew"] = -df.groupby("ts_code")["w_ret"].transform(
+            lambda x: x.rolling(30, min_periods=20).skew()
+        )
+        df["ret_10"] = df.groupby("ts_code")["close"].pct_change(10)
+        df["amt_chg"] = df.groupby("ts_code")["amount"].pct_change(10)
+        df["diverge"] = -df.groupby("ts_code").apply(
+            lambda g: g["ret_10"].rolling(20, min_periods=15).corr(g["amt_chg"])
+        ).reset_index(level=0, drop=True)
+        # volatility-amount divergence
+        df["vol5"] = df.groupby("ts_code")["ret"].transform(
+            lambda x: x.rolling(5, min_periods=5).std()
+        )
+        df["vol_chg"] = df.groupby("ts_code")["vol5"].pct_change(10)
+        df["voldiv"] = -df.groupby("ts_code").apply(
+            lambda g: g["vol_chg"].rolling(20, min_periods=15).corr(g["amt_chg"])
+        ).reset_index(level=0, drop=True)
+        ema20 = df.groupby("ts_code")["close"].transform(
+            lambda x: x.ewm(span=20, adjust=False).mean()
+        )
+        df["ema_dev"] = -(df["close"] - ema20) / ema20.replace(0, np.nan)
+        df["factor_value"] = (
+            df.groupby("trade_date")["skew30"].rank(pct=True)
+            + df.groupby("trade_date")["skew60"].rank(pct=True)
+            + df.groupby("trade_date")["wskew"].rank(pct=True)
+            + df.groupby("trade_date")["diverge"].rank(pct=True)
+            + df.groupby("trade_date")["ema_dev"].rank(pct=True)
+            + df.groupby("trade_date")["voldiv"].rank(pct=True)
+        )
+        return df[["ts_code", "trade_date", "factor_value"]].dropna(subset=["factor_value"])
+
+
+FACTOR_IMPLEMENTATIONS["exp_penta_voldiv_combo"] = ExpPentaVoldivComboFactor
+
 # --- Agent: 在上方添加新因子 ---
 
 
@@ -417,7 +474,7 @@ FACTOR_IMPLEMENTATIONS["exp_penta_combo"] = ExpPentaComboFactor
 # ═══════════════════════════════════════════════════════════════
 
 EXPERIMENT_MODE = "factor"  # "factor" 或 "strategy"
-FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge", "exp_skewness_60d", "exp_skewness_40d", "exp_skewness_30d", "exp_weighted_skewness", "exp_skew_diverge_combo", "exp_triple_combo", "exp_quad_combo", "exp_penta_combo"]
+FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge", "exp_skewness_60d", "exp_skewness_40d", "exp_skewness_30d", "exp_weighted_skewness", "exp_skew_diverge_combo", "exp_triple_combo", "exp_quad_combo", "exp_penta_combo", "exp_penta_voldiv_combo"]
 STRATEGY_EXPERIMENTS: list[str] = []
 
 
