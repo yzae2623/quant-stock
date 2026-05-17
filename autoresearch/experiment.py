@@ -103,6 +103,33 @@ class ExpVolumePriceDivergeFactor(BaseFactor):
 
 FACTOR_IMPLEMENTATIONS["exp_volume_price_diverge"] = ExpVolumePriceDivergeFactor
 
+# --- Exp #12: 量价背离（成交额版）---
+register_factor(
+    FactorEntry(
+        name="exp_amount_price_diverge",
+        description="量价背离因子（成交额版）：10日收益与成交额变化的负相关",
+        category="experimental",
+        formula="-corr(pct_change(close,10), pct_change(amount,10))",
+        data_dependencies=["daily"],
+    )
+)
+
+
+class ExpAmountPriceDivergeFactor(BaseFactor):
+    def calculate(self, data: dict[str, DataFrame]) -> DataFrame:
+        df = data["daily"][["ts_code", "trade_date", "close", "amount"]].copy()
+        df = df.sort_values(["ts_code", "trade_date"])
+        df["ret_10"] = df.groupby("ts_code")["close"].pct_change(10)
+        df["amt_chg_10"] = df.groupby("ts_code")["amount"].pct_change(10)
+        df["factor_value"] = df.groupby("ts_code").apply(
+            lambda g: g["ret_10"].rolling(20, min_periods=15).corr(g["amt_chg_10"])
+        ).reset_index(level=0, drop=True)
+        df["factor_value"] = -df["factor_value"]
+        return df[["ts_code", "trade_date", "factor_value"]].dropna(subset=["factor_value"])
+
+
+FACTOR_IMPLEMENTATIONS["exp_amount_price_diverge"] = ExpAmountPriceDivergeFactor
+
 # --- Agent: 在上方添加新因子 ---
 
 
@@ -111,7 +138,7 @@ FACTOR_IMPLEMENTATIONS["exp_volume_price_diverge"] = ExpVolumePriceDivergeFactor
 # ═══════════════════════════════════════════════════════════════
 
 EXPERIMENT_MODE = "factor"  # "factor" 或 "strategy"
-FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge"]
+FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge"]
 STRATEGY_EXPERIMENTS: list[str] = []
 
 
