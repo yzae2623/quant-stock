@@ -231,6 +231,39 @@ class ExpWeightedSkewnessFactor(BaseFactor):
 
 FACTOR_IMPLEMENTATIONS["exp_weighted_skewness"] = ExpWeightedSkewnessFactor
 
+# --- Exp #24: 偏度×量价背离排名组合因子 ---
+register_factor(
+    FactorEntry(
+        name="exp_skew_diverge_combo",
+        description="偏度+量价背离排名组合：rank(30日偏度) + rank(量价背离)",
+        category="experimental",
+        formula="rank(-skew(ret,30)) + rank(-corr(ret,amt_chg))",
+        data_dependencies=["daily"],
+    )
+)
+
+
+class ExpSkewDivergeComboFactor(BaseFactor):
+    def calculate(self, data: dict[str, DataFrame]) -> DataFrame:
+        df = data["daily"][["ts_code", "trade_date", "close", "amount"]].copy()
+        df = df.sort_values(["ts_code", "trade_date"])
+        df["ret"] = df.groupby("ts_code")["close"].pct_change()
+        df["skew"] = -df.groupby("ts_code")["ret"].transform(
+            lambda x: x.rolling(30, min_periods=20).skew()
+        )
+        df["ret_10"] = df.groupby("ts_code")["close"].pct_change(10)
+        df["amt_chg"] = df.groupby("ts_code")["amount"].pct_change(10)
+        df["diverge"] = -df.groupby("ts_code").apply(
+            lambda g: g["ret_10"].rolling(20, min_periods=15).corr(g["amt_chg"])
+        ).reset_index(level=0, drop=True)
+        df["skew_rank"] = df.groupby("trade_date")["skew"].rank(pct=True)
+        df["div_rank"] = df.groupby("trade_date")["diverge"].rank(pct=True)
+        df["factor_value"] = df["skew_rank"] + df["div_rank"]
+        return df[["ts_code", "trade_date", "factor_value"]].dropna(subset=["factor_value"])
+
+
+FACTOR_IMPLEMENTATIONS["exp_skew_diverge_combo"] = ExpSkewDivergeComboFactor
+
 # --- Agent: 在上方添加新因子 ---
 
 
@@ -239,7 +272,7 @@ FACTOR_IMPLEMENTATIONS["exp_weighted_skewness"] = ExpWeightedSkewnessFactor
 # ═══════════════════════════════════════════════════════════════
 
 EXPERIMENT_MODE = "factor"  # "factor" 或 "strategy"
-FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge", "exp_skewness_60d", "exp_skewness_40d", "exp_skewness_30d", "exp_weighted_skewness"]
+FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d", "exp_volume_price_diverge", "exp_amount_price_diverge", "exp_skewness_60d", "exp_skewness_40d", "exp_skewness_30d", "exp_weighted_skewness", "exp_skew_diverge_combo"]
 STRATEGY_EXPERIMENTS: list[str] = []
 
 
