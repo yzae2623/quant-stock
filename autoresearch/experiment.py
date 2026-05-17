@@ -51,6 +51,31 @@ class ExpMeanReversion10dFactor(BaseFactor):
 
 FACTOR_IMPLEMENTATIONS["exp_mean_reversion_10d"] = ExpMeanReversion10dFactor
 
+# --- Exp #3: 20日EMA偏离因子 ---
+register_factor(
+    FactorEntry(
+        name="exp_ema_deviation_20d",
+        description="20日EMA偏离因子：价格偏离EMA20越大，反转预期越强",
+        category="experimental",
+        formula="-(close - EMA(close,20)) / EMA(close,20)",
+        data_dependencies=["daily"],
+    )
+)
+
+
+class ExpEmaDeviation20dFactor(BaseFactor):
+    def calculate(self, data: dict[str, DataFrame]) -> DataFrame:
+        df = data["daily"][["ts_code", "trade_date", "close"]].copy()
+        df = df.sort_values(["ts_code", "trade_date"])
+        ema20 = df.groupby("ts_code")["close"].transform(
+            lambda x: x.ewm(span=20, adjust=False).mean()
+        )
+        df["factor_value"] = -(df["close"] - ema20) / ema20.replace(0, np.nan)
+        return df[["ts_code", "trade_date", "factor_value"]].dropna(subset=["factor_value"])
+
+
+FACTOR_IMPLEMENTATIONS["exp_ema_deviation_20d"] = ExpEmaDeviation20dFactor
+
 # --- Agent: 在上方添加新因子 ---
 
 
@@ -59,7 +84,7 @@ FACTOR_IMPLEMENTATIONS["exp_mean_reversion_10d"] = ExpMeanReversion10dFactor
 # ═══════════════════════════════════════════════════════════════
 
 EXPERIMENT_MODE = "factor"  # "factor" 或 "strategy"
-FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d"]
+FACTOR_EXPERIMENTS = ["exp_mean_reversion_10d", "exp_ema_deviation_20d"]
 STRATEGY_EXPERIMENTS: list[str] = []
 
 
